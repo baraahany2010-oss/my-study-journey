@@ -709,3 +709,31 @@ button:disabled {
         font-size: 8px;
     }
 }
+/* Daily tasks below the calendar */
+.timeline-column { display: flex; flex-direction: column; gap: 22px; min-width: 0; }
+.daily-task-board { background: var(--surface); border: 1px solid var(--border); border-radius: 18px; padding: 22px; min-width: 0; }
+.daily-task-board .field-heading { margin-bottom: 14px; }
+.daily-task-board .task-columns { display: grid; grid-template-columns: 1.5fr 1fr 1fr; gap: 10px; align-items: stretch; }
+.daily-task-board .task-col { min-width: 0; min-height: 140px; border: 1px solid var(--border); background: var(--surface-light); border-radius: 12px; padding: 10px; }
+.daily-task-board .task-col.over { border-color: var(--accent); }
+.daily-task-board .task-col-heading { display: flex; align-items: center; justify-content: space-between; gap: 4px; margin-bottom: 10px; }
+.daily-task-board h3 { font-size: 12px; line-height: 1.4; margin: 0; }
+.daily-task-board button,.daily-task-board input { font: inherit; color: var(--text); border: 1px solid var(--border); background: var(--surface); border-radius: 7px; padding: 6px; min-width: 0; }
+.daily-task-board button { color: var(--accent); cursor: pointer; }
+.daily-task-board .task-col-heading button { font-size: 18px; line-height: 1; padding: 4px 8px; }
+.daily-task-board form { display: flex; gap: 4px; margin-bottom: 10px; }
+.daily-task-board form input { width: 100%; }
+.daily-task-board .task-card { display: flex; align-items: center; gap: 4px; border: 1px solid var(--border); border-radius: 8px; padding: 8px; margin: 7px 0; background: var(--surface); font-size: 12px; overflow-wrap: anywhere; }
+.daily-task-board .task-card span { flex: 1; min-width: 0; }
+.daily-task-board .task-card.editable { cursor: grab; touch-action: none; user-select: none; }
+.daily-task-board .task-ghost { position: fixed; z-index: 1000; pointer-events: none; opacity: .9; box-shadow: 0 8px 24px #0006; }
+.daily-task-board .task-moves { display: flex; flex-wrap: wrap; gap: 3px; }
+.daily-task-board .task-moves button { font-size: 9px; }
+.daily-task-board .task-empty { font-size: 10px; color: var(--muted); }
+@media (max-width: 600px) {
+ .daily-task-board { padding: 12px; }
+ .daily-task-board .task-columns { gap: 5px; }
+ .daily-task-board .task-col { padding: 6px; }
+ .daily-task-board h3,.daily-task-board .task-card { font-size: 10px; }
+ .daily-task-board form { flex-wrap: wrap; }
+}
