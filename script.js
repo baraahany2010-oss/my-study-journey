@@ -416,7 +416,7 @@ async function loadEntry() {
         return;
     }
 
-    studyNotes.value = entry.notes || "";
+    studyNotes.value = decoded.text;
 
     if (entry.video_path) {
         const { data } = supabaseClient.storage
@@ -472,7 +472,7 @@ async function saveEntry() {
     }
 
     const key = formatDate(selectedDay);
-    const notes = studyNotes.value.trim();
+    const notes = encodeTaskNotes(studyNotes.value.trim(), taskList);
 
     const oldEntry = entries[key];
 
@@ -627,3 +627,153 @@ document.addEventListener("DOMContentLoaded", () => {
 });
 
 showModeChooser();
+
+ // Daily tasks are stored with the daily notes for compatibility with existing entries.
+let taskList = [];
+const taskMarker = "\n\n[my-study-journey-tasks-v1]\n";
+function decodeTaskNotes(value) {
+    const at = value.lastIndexOf(taskMarker);
+    if (at < 0) return { text: value, tasks: [] };
+    try {
+        const tasks = JSON.parse(value.slice(at + taskMarker.length));
+        if (!Array.isArray(tasks) || !tasks.every(t => typeof t.title === "string" && [0,1,2].includes(t.status))) throw new Error("Invalid tasks");
+        return { text: value.slice(0, at), tasks };
+    } catch { return { text: value, tasks: [] }; }
+}
+function encodeTaskNotes(text, tasks) {
+    return tasks.length ? text + taskMarker + JSON.stringify(tasks) : text;
+}
+const taskBoard = document.createElement("section");
+taskBoard.className = "daily-task-board";
+taskBoard.hidden = true;
+document.querySelector(".notes-section").after(taskBoard);
+const taskStyle = document.createElement("style");
+taskStyle.textContent = `
+.daily-task-board{margin-top:25px;color:var(--text)}
+.daily-task-board .task-columns{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px}
+.daily-task-board .task-col{border:1px solid var(--border);background:var(--surface-light);border-radius:10px;padding:10px;min-width:0;min-height:110px}
+.daily-task-board .task-col.over{border-color:var(--accent)}
+.daily-task-board h3{font-size:11px;line-height:1.4;margin-bottom:10px}
+.daily-task-board .task-card{display:flex;gap:5px;align-items:center;border:1px solid var(--border);border-radius:8px;padding:8px;margin:7px 0;background:var(--surface);font-size:12px;overflow-wrap:anywhere;cursor:grab;touch-action:none;user-select:none}
+.daily-task-board .task-card span{flex:1;min-width:0}
+.daily-task-board button,.daily-task-board input{font:inherit;color:var(--text);border:1px solid var(--border);background:var(--surface);border-radius:6px;padding:6px;min-width:0}
+.daily-task-board button{cursor:pointer;color:var(--accent)}
+.daily-task-board form{display:flex;gap:4px;margin-top:8px}
+.daily-task-board form input{width:100%}
+.daily-task-board .task-ghost{position:fixed;z-index:1000;pointer-events:none;opacity:.9;box-shadow:0 8px 24px #0006}
+.daily-task-board .task-moves{display:flex;flex-wrap:wrap;gap:3px}
+.daily-task-board .task-moves button{font-size:9px}
+@media(max-width:600px){.daily-task-board .task-columns{gap:4px}.daily-task-board .task-col{padding:5px}.daily-task-board .task-card{padding:5px;font-size:11px}.daily-task-board form{flex-wrap:wrap}}
+`;
+document.head.append(taskStyle);
+const taskNames = ["Today’s tasks", "Working now", "Completed"];
+function renderTaskBoard() {
+    taskBoard.hidden = currentMode !== "owner";
+    taskBoard.replaceChildren();
+    if (taskBoard.hidden) return;
+    const label = document.createElement("div");
+    label.className = "field-heading";
+    label.innerHTML = "<label>DAILY TASKS</label><span>HOLD AND DRAG</span>";
+    taskBoard.append(label);
+    const cols = document.createElement("div");
+    cols.className = "task-columns";
+    taskBoard.append(cols);
+    taskNames.forEach((name, status) => {
+        const col = document.createElement("div");
+        col.className = "task-col";
+        col.dataset.status = status;
+        const h = document.createElement("h3");
+        h.textContent = name;
+        col.append(h);
+        cols.append(col);
+        taskList.filter(t => t.status === status).forEach(task => {
+            const card = document.createElement("div");
+            card.className = "task-card";
+            const title = document.createElement("span");
+            title.textContent = task.title;
+            const del = document.createElement("button");
+            del.type = "button";
+            del.textContent = "×";
+            del.setAttribute("aria-label", "Delete " + task.title);
+            del.onclick = () => { taskList = taskList.filter(t => t !== task); renderTaskBoard(); };
+            card.append(title, del);
+            col.append(card);
+            enableTaskDrag(card, task);
+            const moves = document.createElement("div");
+            moves.className = "task-moves";
+            taskNames.forEach((n, i) => {
+                if (i === status) return;
+                const b = document.createElement("button");
+                b.type = "button";
+                b.textContent = "→ " + n;
+                b.onclick = () => { task.status = i; renderTaskBoard(); };
+                moves.append(b);
+            });
+            col.append(moves);
+        });
+        if (status === 0) {
+            const form = document.createElement("form");
+            const input = document.createElement("input");
+            input.placeholder = "Add task";
+            input.maxLength = 200;
+            input.required = true;
+            const add = document.createElement("button");
+            add.textContent = "+";
+            add.setAttribute("aria-label", "Add task");
+            form.append(input, add);
+            form.onsubmit = e => {
+                e.preventDefault();
+                const title = input.value.trim();
+                if (!title) return;
+                taskList.push({ title, status: 0 });
+                renderTaskBoard();
+                taskBoard.querySelector("input").focus();
+            };
+            col.append(form);
+        }
+    });
+}
+function enableTaskDrag(card, task) {
+    card.addEventListener("pointerdown", e => {
+        if (e.button !== 0 || e.target.closest("button") || currentMode !== "owner") return;
+        const id = e.pointerId, x = e.clientX, y = e.clientY;
+        let ghost = null, target = null;
+        card.setPointerCapture(id);
+        function start() {
+            if (ghost) return;
+            ghost = card.cloneNode(true);
+            ghost.classList.add("task-ghost");
+            ghost.style.width = card.getBoundingClientRect().width + "px";
+            taskBoard.append(ghost);
+            place(x,y);
+        }
+        function place(px,py) {
+            if (!ghost) return;
+            ghost.style.left = px + 10 + "px";
+            ghost.style.top = py + 8 + "px";
+            const hit = document.elementFromPoint(px,py)?.closest(".task-col");
+            target = hit && taskBoard.contains(hit) ? Number(hit.dataset.status) : null;
+            taskBoard.querySelectorAll(".task-col").forEach(c => c.classList.toggle("over", c === hit));
+        }
+        const timer = setTimeout(start, 300);
+        function move(ev) {
+            if (ev.pointerId !== id) return;
+            if (!ghost && Math.hypot(ev.clientX-x, ev.clientY-y) > 8) { clearTimeout(timer); start(); }
+            place(ev.clientX,ev.clientY);
+        }
+        function end(ev) {
+            if (ev.pointerId !== id) return;
+            clearTimeout(timer);
+            const commit = ev.type === "pointerup" && ghost && target !== null;
+            ghost?.remove();
+            taskBoard.querySelectorAll(".over").forEach(c => c.classList.remove("over"));
+            card.removeEventListener("pointermove",move);
+            card.removeEventListener("pointerup",end);
+            card.removeEventListener("pointercancel",end);
+            if (commit) { task.status = target; renderTaskBoard(); }
+        }
+        card.addEventListener("pointermove",move);
+        card.addEventListener("pointerup",end);
+        card.addEventListener("pointercancel",end);
+    });
+}
