@@ -394,6 +394,9 @@ async function loadMonthEntries() {
 
 async function loadEntry() {
     const key = formatDate(selectedDay);
+    const decoded = decodeTaskNotes(entries[key]?.notes || "");
+    taskList = decoded.tasks;
+    renderTaskBoard();
 
     selectedDateElement.textContent =
         selectedDay.toLocaleDateString("en-US", {
@@ -605,6 +608,8 @@ async function deleteEntry() {
         videoInput.value = "";
 
         clearVideoPreview();
+        taskList = [];
+        renderTaskBoard();
         renderCalendar();
 
         showStatus("Entry deleted successfully.");
