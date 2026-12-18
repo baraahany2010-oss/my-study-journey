@@ -730,17 +730,6 @@ function renderTaskBoard() {
             del.onclick = () => { taskList = taskList.filter(t => t !== task); renderTaskBoard(); };
             card.append(del);
             enableTaskDrag(card, task);
-            const moves = document.createElement("div");
-            moves.className = "task-moves";
-            taskNames.forEach((n, i) => {
-                if (i === status) return;
-                const b = document.createElement("button");
-                b.type = "button";
-                b.textContent = "→ " + n;
-                b.onclick = () => { task.status = i; renderTaskBoard(); };
-                moves.append(b);
-            });
-            group.append(moves);
         });
         if (!matching.length) {
             const empty = document.createElement("p");
